@@ -31,6 +31,7 @@ function spaceLocations(sp, ps) {
   });
   return { spaceByTab, locations };
 }
+export const POINTED = "silver-side.pointed-space";
 const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
@@ -122,6 +123,8 @@ export class SpaceList {
     this.pressed = null;
     this.over = null;
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
+    this.order = []; // space ids in the order the rows are drawn
+    this.cursor = null; // the keyboard cursor's space id while the list has the keyboard
     this.machines = [];
     this.machinesLoaded = false;
     try {
@@ -135,6 +138,16 @@ export class SpaceList {
     cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
     // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+  }
+
+  // The space under the pointer or the keyboard cursor; the agents list outlines its agents.
+  point(id) {
+    if ((shared(POINTED) ?? null) !== id) setShared(POINTED, id);
+  }
+
+  hovered(w, over) {
+    if (over) this.point(w.id);
+    else if (shared(POINTED) === w.id) this.point(this.cursor);
   }
 
   save(key, value) {
@@ -412,7 +425,9 @@ export class SpaceList {
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
+    this.order = [];
     const draw = r => {
+      this.order.push(r.w.id);
       const fill = markFill(t, colors[r.w.id]);
       return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
     };
@@ -528,7 +543,8 @@ export class SpaceList {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
-    return surface(this, `space-${w.id}`, { r: 10, fill: on ? t.selected : null, line: on ? t.border : null, hover: on ? null : t.hover }, v_flex())
+    const cur = this.cursor === w.id;
+    return surface(this, `space-${w.id}`, { r: 10, fill: on ? t.selected : cur ? t.hover : null, line: cur ? t.accent : on ? t.border : null, hover: on || cur ? null : t.hover }, v_flex())
       .px(8)
       .h(tree ? 28 : 30)
       .flex_none()
@@ -539,6 +555,7 @@ export class SpaceList {
           .when(fromIndex < i, line => line.bottom(0))
           .when(fromIndex > i, line => line.top(0)),
       ))
+      .on_hover((over) => this.hovered(w, over))
       .on_mouse_down("left", () => {
         this.pressed = w.id;
         this.over = w.id;
@@ -579,12 +596,14 @@ export class SpaceList {
 
   compact({ w }, t, fill) {
     const emoji = EMOJI.exec(w.name)?.[0];
-    return railCell(surface(this, `space-${w.id}`, { r: 9, fill: w.active ? t.selected : null, line: w.active ? t.border : null, hover: w.active ? null : t.hover }, h_flex())
+    const cur = this.cursor === w.id;
+    return railCell(surface(this, `space-${w.id}`, { r: 9, fill: w.active ? t.selected : cur ? t.hover : null, line: cur ? t.accent : w.active ? t.border : null, hover: w.active || cur ? null : t.hover }, h_flex())
       .w(RAIL_CELL)
       .h(26)
       .justify_center()
       .items_center()
       .on_click(() => run("space.select", { id: w.id }))
+      .on_hover((over) => this.hovered(w, over))
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.

@@ -1,6 +1,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { squircleLayer, surface } from "./squircle.js";
+import { POINTED } from "./spaces.js";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -203,7 +204,8 @@ export class AgentList {
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const fill = a.focused ? t.selected : this.hovered === a.address ? t.hover : null;
-    return surface(this, `agent-${a.address}`, { r: 10, fill, line: a.focused ? t.border : null }, h_flex())
+    const pointed = shared(POINTED) === a.space;
+    return surface(this, `agent-${a.address}`, { r: 10, fill, line: pointed ? t.accent : a.focused ? t.border : null }, h_flex())
       .h(30).px(8).gap(7).flex_none().items_center().cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
@@ -296,7 +298,7 @@ export class AgentList {
     const ordered = [...pinned, ...rest];
     setAgentOrder(ordered.map(({ agent }) => agent.address));
     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
-    if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(surface(this, `agent-${a.address}`, { r: 9, fill: a.focused ? t.selected : null, line: a.focused ? t.border : null, hover: a.focused ? null : t.hover }, h_flex()).w(36).h(26).px(1).gap(3)
+    if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(surface(this, `agent-${a.address}`, { r: 9, fill: a.focused ? t.selected : null, line: shared(POINTED) === a.space ? t.accent : a.focused ? t.border : null, hover: a.focused ? null : t.hover }, h_flex()).w(36).h(26).px(1).gap(3)
       .flex_none().items_center()
       .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
