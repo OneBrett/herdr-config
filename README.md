@@ -92,6 +92,22 @@ terminal, press it two times.
 The other bindings in `keys.json` are Herdr's defaults, for example `cmd+p` (picker),
 `cmd+shift+p` (command palette), `cmd+d` (split right) and `ctrl+1`–`9` (spaces).
 
+## Agent state with background tasks
+
+Claude Code reports `working` (OSC 7501) after its turn ends while a background
+shell or a `Monitor` runs. Its status message then ends in "still running", and
+the terminal has `records`.
+
+- **Fix B (in use):** `mods/silver-*/background.js` shows such an agent as idle in
+  the sidebar, the tabs, and the pane header. This is a desktop change only. The
+  core, the mobile app, `hc wait`, and the "done" sound and notification still
+  see `working`.
+- **Fix A (not done):** Start dev servers with `hc run --bg --name dev …`, not
+  with a Bash background shell. The Claude session then reports `done` on every
+  client. Fix A does not cover a `Monitor` or a subagent. Before you use it, make
+  sure that it does not interfere with agent channel messages (`hc send`, notes
+  to parent agents).
+
 ## Fonts
 
 IBM Plex Mono is © IBM Corp. and licensed under the SIL Open Font License 1.1.

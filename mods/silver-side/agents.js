@@ -1,6 +1,7 @@
 import { div, image, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
+import { h_flex, v_flex, Popup } from "gpui-base";
 import { squircleLayer, surface } from "./squircle.js";
+import { backgroundOnly, settle } from "./background.js";
 export const POINTED = "silver-side.pointed-space";
 import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions } from "herdr";
 
@@ -217,9 +218,13 @@ export class AgentList {
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const fill = a.focused ? t.selected : this.hovered === a.address ? t.hover : null;
     this.order.push(a);
-    return surface(this, `agent-${a.address}`, { r: 10, fill, line: this.cursor === a.address ? t.accent : a.focused ? t.border : null }, h_flex())
+    // The keyboard cursor never hovers, so a tooltip can't show the truncated worktree name.
+    const popped = this.cursor === a.address || this.hovered === a.address;
+    const card = v_flex().ml(8).px(10).py(6).gap(2).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_md()
+      .text_size(12.5).text_color(t.foreground).child(a.space_name || label)
+      .when(Boolean(detail || machine), el => el.child(div().text_size(11.5).text_color(t.dim).child([detail, machine].filter(Boolean).join(" · "))));
+    const row = surface(this, `agent-${a.address}`, { r: 10, fill, line: this.cursor === a.address ? t.accent : a.focused ? t.border : null }, h_flex())
       .h(30).px(8).gap(7).flex_none().items_center().cursor_pointer()
-      .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
@@ -251,6 +256,8 @@ export class AgentList {
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
       .child(mark(t, a.status, byPriority && !a.pinned));
+    return Popup.new(`agent-pop-${a.address}`, row).anchor("left_center").flex_none()
+      .when(popped, el => el.content(card));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
@@ -270,7 +277,9 @@ export class AgentList {
   rows(t, rail) {
     const all = terminals();
     if (this.persist) this.restorePins(all);
-    const list = agents().map(agent => {
+    const quiet = backgroundOnly(all);
+    const list = agents().map(found => {
+      const agent = quiet.has(found.address) ? { ...found, status: settle(found.status, found.address, quiet) } : found;
       const request = this.pendingPins.get(agent.address);
       if (!request?.visible) return agent;
       if (request.accepted && agent.pinned === request.pinned) {
@@ -290,7 +299,7 @@ export class AgentList {
       const members = families.get(parent) ?? [];
       return members.flatMap((k, i) => {
         const last = i === members.length - 1;
-        const status = listed.get(k.address) ?? (k.status === "error" ? "blocked" : k.status === "done" ? "idle" : k.status);
+        const status = listed.get(k.address) ?? (k.status === "error" ? "blocked" : k.status === "done" ? "idle" : settle(k.status, k.address, quiet));
         return [{ terminal: k, status, lines: [...lead, last ? "└" : "├"] }, ...tree(k.address, [...lead, last ? "" : "│"])];
       });
     };

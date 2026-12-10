@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { squircleBox, squircleTile, surface } from "./squircle.js";
 import { POINTED } from "./agents.js";
+import { settleGroup } from "./background.js";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -581,6 +582,7 @@ export class SpaceList {
 
   compact({ w }, t, fill) {
     const emoji = EMOJI.exec(w.name)?.[0];
+    const status = settleGroup(w.status, a => a.space === w.id);
     const pointed = shared(POINTED) === w.id;
     return railCell(surface(this, `space-${w.id}`, { r: 9, fill: w.active ? t.selected : null, line: pointed ? t.accent : w.active ? t.border : null, hover: w.active ? null : t.hover }, h_flex())
       .w(RAIL_CELL)
@@ -594,7 +596,7 @@ export class SpaceList {
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
         : squircleBox(12, 4.5, fill).opacity(w.active ? 1 : 0.75))
-      .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .child(div().absolute().right(2).text_size(10).text_color(tone(t, status)).child(glyph(status))));
   }
 
   rows(t, collapsed, sp) {

@@ -2,6 +2,7 @@ import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, checking, run, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { surface } from "./squircle.js";
+import { settleGroup } from "./background.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, railWidth, sidebarMode, sidebarWidthKey, resizeSidebar, rememberWidth, toggleSidebar, hideSidebar, showSidebar } from "./sidebar.js";
 
 
@@ -194,14 +195,15 @@ export default class Tabs extends View {
         const lead = allPanes.find(p => p.tab === tab.id && p.program?.agent) ?? allPanes.find(p => p.tab === tab.id);
         const program = lead?.program;
         const on = i === this.menu.at;
+        const status = settleGroup(tab.status, a => a.tab === tab.id);
         return surface(this, `hidden-tab-${tab.id}`, { r: 10, fill: on ? t.hover : null, hover: on ? null : t.hover }, h_flex())
           .h(31).px(8).gap(9).items_center().flex_none()
           .text_color(t.foreground).cursor_pointer()
           .on_click(() => pick(tab))
           .child(div().size(14).flex_none().when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(14).text_color(t.muted) : image(program.icon).size(14))))
           .child(div().flex_1().min_w(0).truncate().child(label(tab, lead)))
-          .when(tab.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-          .when(tab.status === "blocked" || tab.status === "done", el => el.child(div().size(6).rounded(3).flex_none().bg(t[tab.status])));
+          .when(status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+          .when(status === "blocked" || status === "done", el => el.child(div().size(6).rounded(3).flex_none().bg(t[status])));
       }));
   }
 
@@ -258,6 +260,7 @@ export default class Tabs extends View {
       const name = label(c, lead);
       const ink = c.active ? t.foreground : t.muted;
       const squeeze = c.active && narrowTab;
+      const status = settleGroup(c.status, a => a.tab === c.id);
       // Tabs float as pills over the chrome; the active one is a raised paper chip.
       const tab = surface(this, `tab-${c.id}`, { r: 11, fill: c.active ? t.raised : null, line: c.active ? t.border : null, hover: c.active ? null : t.hover }, h_flex())
         .h(PILL).px(squeeze ? 6 : 12).gap(squeeze ? 4 : 7).items_center().flex_none().text_size(12.5)
@@ -275,8 +278,8 @@ export default class Tabs extends View {
           .child(program.tint ? svg(program.icon).size(14).text_color(ink) : image(program.icon).size(14))))
         .child(div().min_w(0).max_w(170).truncate().child(name))
         .when(!squeeze && Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))
-        .when(!squeeze && c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-        .when(!squeeze && (c.status === "blocked" || c.status === "done"), el => el.child(div().size(6).rounded(3).bg(t[c.status])))
+        .when(!squeeze && status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+        .when(!squeeze && (status === "blocked" || status === "done"), el => el.child(div().size(6).rounded(3).bg(t[status])))
         .when(c.active && !squeeze, el => el.child(div().id(`close-${c.id}`).flex_none().text_color(t.dim).hover(s => s.text_color(ink))
           .accessibility_label("Close tab").tooltip("Close tab")
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
