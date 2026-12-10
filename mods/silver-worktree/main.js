@@ -3,7 +3,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile } from "herdr";
+import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile, notify } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s, all = panes()) {
@@ -290,7 +290,34 @@ export default class Worktree extends View {
     const force = this.dirty || mods.length > 0;
     const r = await git(this.repo.main, ["worktree", "remove", ...(force ? ["--force"] : []), this.repo.top], this.on, 600_000);
     if (!r.ok) return r.err || "git worktree remove failed.";
+    this.closeLeftovers(s?.machine ?? null);
+    const branch = checkout?.find((field) => field.startsWith("branch refs/heads/"))?.slice("branch refs/heads/".length);
+    if (branch) await this.dropBranch(branch);
     return "";
+  }
+
+  // Spaces still shown for the removed checkout: its own if the close didn't land, and others made there.
+  // A space whose terminals now work elsewhere stays.
+  closeLeftovers(machine) {
+    const top = this.repo.top;
+    const all = panes();
+    for (const sp of spaces()) {
+      if ((sp.machine ?? null) !== machine) continue;
+      const where = place(sp, all);
+      if (where === top || where?.startsWith(`${top}/`)) run("space.close", { id: sp.id, confirmed: true });
+    }
+  }
+
+  // Delete the branch only when every commit on it is on a remote, so nothing is lost.
+  async dropBranch(branch) {
+    const local = await git(this.repo.main, ["rev-list", "-n1", `refs/heads/${branch}`, "--not", "--remotes"], this.on);
+    if (!local.ok) return;
+    if (local.out) {
+      notify({ title: "Branch kept", body: `${branch} has commits that are not on a remote.`, level: "warning" });
+      return;
+    }
+    const d = await git(this.repo.main, ["branch", "-D", branch], this.on);
+    if (!d.ok) notify({ title: "Branch not deleted", body: d.err || branch, level: "warning" });
   }
 
   key(e, cx) {
