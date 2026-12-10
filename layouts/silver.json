@@ -5,7 +5,7 @@
   "preview": "mods/silver-tabs/preview.svg",
   "titlebar": "none",
   "traffic_lights": [14, 16],
-  "theme": "silver",
+  "theme": { "light": "silver", "dark": "silver-dark" },
   "font": "IBM Plex Mono",
   "ui_font": "IBM Plex Mono",
   "font_size": 14,
@@ -13,7 +13,7 @@
   "font_weight_bold": 600,
   "terminal_line_height": 1.12,
   "terminal_padding": [10, 16],
-  "background": { "gradient": ["#E3E5E8", "#BCC0C5"], "angle": 180 },
+  "background": { "gradient": ["chrome", "canvas"], "angle": 180 },
   "options": {
     "sidebar_button": {
       "kind": "choice",
