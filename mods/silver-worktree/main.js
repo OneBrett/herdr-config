@@ -72,18 +72,28 @@ function spaceOf(path, all, on, spaceList, paneList) {
 }
 
 // conductor.json's scripts.archive stops the dev stack and frees its resources; a live
-// dev server rewrites files while git deletes them.
-async function archive(top, on) {
+// dev server rewrites files while git deletes them. "" when the repo has none.
+async function archiveScript(top, on) {
   const file = await exec("cat", ["conductor.json"], { cwd: top, on });
   if (file.code !== 0) return "";
   let script;
-  try { script = JSON.parse(file.stdout ?? "")?.scripts?.archive; } catch { return "conductor.json is not valid JSON."; }
-  if (typeof script !== "string" || !script.trim()) return "";
+  try { script = JSON.parse(file.stdout ?? "")?.scripts?.archive; } catch { throw new Error("conductor.json is not valid JSON."); }
+  return typeof script === "string" ? script.trim() : "";
+}
+
+const ARCHIVE_FAILED = 90;
+
+// The archive script and the remove in one exec: a closed dialog cancels its tasks but not a
+// started exec, so the archive never runs without the remove after it.
+async function archiveAndRemove(main, top, force, on) {
+  const script = await archiveScript(top, on);
+  const body = `${script ? `{ ${script}\n} || exit ${ARCHIVE_FAILED}\n` : ""}git -C "$1" worktree remove ${force ? "--force " : ""}"$2"`;
   // An interactive login shell, because mise and nodenv load from .zshrc only.
-  const r = await exec("zsh", ["-lic", script], { cwd: top, on, timeout: 300_000 });
+  const r = await exec("zsh", ["-lic", body, "zsh", main, top], { cwd: top, on, timeout: 900_000 });
   if (r.code === 0) return "";
   const tail = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim().split("\n").slice(-3).join("\n");
-  return `The archive script (${script}) failed, so the worktree is kept.${tail ? `\n${tail}` : ""}`;
+  if (r.code === ARCHIVE_FAILED) return `The archive script (${script}) failed, so the worktree is kept.${tail ? `\n${tail}` : ""}`;
+  return tail || "git worktree remove failed.";
 }
 
 async function git(cwd, args, on, timeout) {
@@ -270,12 +280,8 @@ export default class Worktree extends View {
     const lock = checkout?.find((field) => field === "locked" || field.startsWith("locked "));
     if (lock) return lock === "locked" ? "This worktree is locked." : `This worktree is locked: ${lock.slice(7)}`;
 
-    this.step = "stopping servers, freeing ports and DB…";
-    cx.notify();
-    const failed = await archive(this.repo.top, this.on);
-    this.step = "";
-    if (failed) return failed;
-
+    // Close the space first: the archive script stops every process in the checkout,
+    // and Herdr would start the space's killed shells again.
     if (s?.id) {
       const tabs = new Set(s.tabs.map((tab) => tab.id));
       this.closingTerminals = new Set(panes().filter((p) => p.terminal && tabs.has(p.tab)).map((p) => p.terminal));
@@ -287,9 +293,11 @@ export default class Worktree extends View {
       if (Date.now() >= deadline) return "The space's terminals haven't stopped yet. Press Enter to check again.";
       await cx.sleep(50);
     }
-    const force = this.dirty || mods.length > 0;
-    const r = await git(this.repo.main, ["worktree", "remove", ...(force ? ["--force"] : []), this.repo.top], this.on, 600_000);
-    if (!r.ok) return r.err || "git worktree remove failed.";
+    this.step = "stopping servers, freeing ports and DB, removing…";
+    cx.notify();
+    const failed = await archiveAndRemove(this.repo.main, this.repo.top, this.dirty || mods.length > 0, this.on);
+    this.step = "";
+    if (failed) return failed;
     this.closeLeftovers(s?.machine ?? null);
     const branch = checkout?.find((field) => field.startsWith("branch refs/heads/"))?.slice("branch refs/heads/".length);
     if (branch) await this.dropBranch(branch);
