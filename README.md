@@ -84,6 +84,7 @@ terminal, press it two times.
 | Type | Filter tabs, spaces and agents |
 | `↑` / `↓`, `Enter` | Move and go |
 | `ctrl+d` | Close the selected tab |
+| `ctrl+n` | New worktree off the selected row's space (the current space on other rows) |
 | `ctrl+r` | Remove the selected row's worktree (asks first) |
 | `Esc` | Close |
 

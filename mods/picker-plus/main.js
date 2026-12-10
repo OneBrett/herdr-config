@@ -1,7 +1,8 @@
 // Go to a tab. Drops from the Terminals layout's space chip (popup, at: "top"). Spaces with
 // something that needs you come first, quiet spaces (no agent running)
 // fold into "earlier". Type to filter, ↑/↓ and Enter to go, ctrl+d to close
-// a tab, ctrl+r to remove the row's worktree (asks first), Esc to leave. Last rows: new work (a tab here, a space on this
+// a tab, ctrl+n for a new worktree off the row's space, ctrl+r to remove the row's
+// worktree (asks first), Esc to leave. Last rows: new work (a tab here, a space on this
 // computer or on each connected machine).
 
 import { View, div, svg } from "gpui-kit";
@@ -277,6 +278,12 @@ export default class Picker extends View {
           if (sel?.kind === "ctx") {
             this.close();
             run("tab.close", { id: sel.ctx.id });
+          }
+        } else if (k === "n" && e.modifiers.control) {
+          const space = sel?.kind === "ctx" ? sel.w : spaces().find((s) => s.active);
+          if (space) {
+            this.close();
+            openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: { space: space.id, action: "new" } });
           }
         } else if (k === "r" && e.modifiers.control) {
           if (sel?.kind === "ctx") {
