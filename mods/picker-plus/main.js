@@ -141,25 +141,36 @@ export default class Picker extends View {
     // One continuous strip: each row (and the group title before it) at a fixed
     // y. Scrolling moves the strip only as far as it takes to keep the selected
     // row in view, so the arrows can't run the selection off the list.
-    const H = { head: 29, earlier: 35, new: 36, ctx: 32, space: 32 };
+    const H = { head: 31, earlier: 35, new: 36, ctx: 32, space: 32 };
+    const hOf = (i) => H[rows[i].kind] ?? 32;
     const tops = [];
+    const headOf = [];
     let y = 0;
-    rows.forEach((r) => { tops.push(y); y += H[r.kind] ?? 32; });
+    let g = -1;
+    rows.forEach((r, i) => {
+      tops.push(y);
+      y += hOf(i);
+      if (r.kind === "head") g = i;
+      else if (r.kind !== "ctx") g = -1;
+      headOf.push(g);
+    });
     const total = y;
     const height = Math.min(320, this.listHeight ?? 320);
     const fixed = total > height;
     const maxScroll = Math.max(0, total - height);
+    // A tab row must stay clear of its pinned space title.
+    const reach = (i) => tops[i] - (rows[i].kind === "ctx" ? H.head : 0);
     this.scroll = Math.max(0, Math.min(this.scroll, maxScroll));
     const si = rows.indexOf(sel);
     if (si >= 0) {
-      if (tops[si] < this.scroll) this.scroll = tops[si];
-      if (tops[si] + (H[sel.kind] ?? 32) > this.scroll + height) this.scroll = tops[si] + (H[sel.kind] ?? 32) - height;
+      if (reach(si) < this.scroll) this.scroll = Math.max(0, reach(si));
+      if (tops[si] + hOf(si) > this.scroll + height) this.scroll = tops[si] + hOf(si) - height;
     }
     const place = (el, i) =>
       fixed
-        ? el.absolute().left(0).right(0).top(tops[i] - this.scroll).bottom(height - (tops[i] + (H[rows[i].kind] ?? 32) - this.scroll))
+        ? el.absolute().left(0).right(0).top(tops[i] - this.scroll).bottom(height - (tops[i] + hOf(i) - this.scroll))
         : el;
-    const visible = (i) => !fixed || (tops[i] + (H[rows[i].kind] ?? 32) > this.scroll && tops[i] < this.scroll + height);
+    const visible = (i) => !fixed || (tops[i] + hOf(i) > this.scroll && tops[i] < this.scroll + height);
 
     const row = (r) => {
       if (r.kind === "head") {
@@ -232,6 +243,17 @@ export default class Picker extends View {
         .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")));
     };
 
+    // The space title of the top row stays pinned; the next title pushes it up.
+    let pinned = null;
+    const first = fixed ? rows.findIndex((_, i) => tops[i] + hOf(i) > this.scroll) : -1;
+    const pin = first >= 0 ? headOf[first] : -1;
+    if (pin >= 0 && tops[pin] < this.scroll) {
+      let end = pin + 1;
+      while (end < rows.length && headOf[end] === pin) end++;
+      const top = Math.min(0, (end < rows.length ? tops[end] : total) - this.scroll - H.head);
+      pinned = row(rows[pin]).absolute().left(0).right(0).top(top).h(H.head).bg(t.popover);
+    }
+
     return v_flex()
       .id("picker")
       .track_focus(this.handle)
@@ -280,11 +302,12 @@ export default class Picker extends View {
             el.overflow_hidden().on_scroll_wheel((e, cx) => {
               this.scroll = Math.max(0, Math.min(this.scroll - e.delta.y, maxScroll));
               // The selection follows the wheel, so the next frame doesn't scroll back to it.
-              while (this.at < pickable.length - 1 && tops[rows.indexOf(pickable[this.at])] < this.scroll) this.at++;
-              while (this.at > 0 && tops[rows.indexOf(pickable[this.at])] + (H[pickable[this.at].kind] ?? 32) > this.scroll + height) this.at--;
+              const ri = () => rows.indexOf(pickable[this.at]);
+              while (this.at < pickable.length - 1 && reach(ri()) < this.scroll) this.at++;
+              while (this.at > 0 && tops[ri()] + hOf(ri()) > this.scroll + height) this.at--;
               cx.notify();
             }))
-          .children(rows.map((r, i) => (visible(i) ? place(row(r), i) : null)).filter(Boolean)),
+          .children([...rows.map((r, i) => (visible(i) ? place(row(r), i) : null)), pinned].filter(Boolean)),
       );
   }
 }
