@@ -71,7 +71,7 @@ export default class SheetSide extends View {
     const k = e.key;
     if (k === "r" && e.modifiers.control) {
       this.endNav(null);
-      openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: a.space, action: "remove" } });
+      openOverlay({ mod: "silver-worktree", kind: "dialog", width: 440, height: 260, props: { space: a.space, action: "remove" } });
     } else if (k === "down" || k === "j") this.moveCursor(1);
     else if (k === "up" || k === "k") this.moveCursor(-1);
     else if (k === "enter") this.endNav(a.pane);

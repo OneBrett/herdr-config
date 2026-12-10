@@ -288,7 +288,7 @@ export default class Picker extends View {
         } else if (k === "r" && e.modifiers.control) {
           if (sel?.kind === "ctx") {
             this.close();
-            openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: sel.w.id, action: "remove" } });
+            openOverlay({ mod: "silver-worktree", kind: "dialog", width: 440, height: 260, props: { space: sel.w.id, action: "remove" } });
           }
         } else return;
         cx.stop_propagation();
