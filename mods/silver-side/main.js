@@ -222,6 +222,11 @@ export default class SheetSide extends View {
         this.agents.cursor = null;
         cx.timer.after(0, (cx) => { this.agents.point(null); cx.notify(); });
       }
+      // Losing focus doesn't redraw this view, so look again soon.
+      if (this.agents.cursor !== null && !this.navPoll) {
+        this.navPoll = true;
+        cx.timer.after(120, (cx) => { this.navPoll = false; cx.notify(); });
+      }
     }
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",

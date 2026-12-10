@@ -1,5 +1,5 @@
 import { div, image, svg } from "gpui-kit";
-import { h_flex, v_flex, Popup } from "gpui-base";
+import { h_flex, v_flex, Popup, HoverCard } from "gpui-base";
 import { squircleLayer, surface } from "./squircle.js";
 import { backgroundOnly, settle } from "./background.js";
 export const POINTED = "silver-side.pointed-space";
@@ -218,9 +218,9 @@ export class AgentList {
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const fill = a.focused ? t.selected : this.hovered === a.address ? t.hover : null;
     this.order.push(a);
-    // The keyboard cursor never hovers, so a tooltip can't show the truncated worktree name.
-    const popped = this.cursor === a.address || this.hovered === a.address;
-    const card = v_flex().ml(8).px(10).py(6).gap(2).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_md()
+    // The keyboard cursor never hovers, so it gets its own popup beside the hover card.
+    const cursorHere = this.cursor === a.address;
+    const card = () => v_flex().ml(8).px(10).py(6).gap(2).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_md()
       .text_size(12.5).text_color(t.foreground).child(a.space_name || label)
       .when(Boolean(detail || machine), el => el.child(div().text_size(11.5).text_color(t.dim).child([detail, machine].filter(Boolean).join(" · "))));
     const row = surface(this, `agent-${a.address}`, { r: 10, fill, line: this.cursor === a.address ? t.accent : a.focused ? t.border : null }, h_flex())
@@ -256,8 +256,11 @@ export class AgentList {
           .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(13))))
       .when(this.hovered !== a.address, el => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(duration)))
       .child(mark(t, a.status, byPriority && !a.pinned));
-    return Popup.new(`agent-pop-${a.address}`, row).anchor("left_center").flex_none()
-      .when(popped, el => el.content(card));
+    // HoverCard tracks pointer exit itself; the row's on_hover can miss it over a terminal.
+    const hover = HoverCard.new(`agent-hover-${a.address}`).anchor("left_center").open_delay(200).close_delay(0)
+      .trigger(row).when(!cursorHere, el => el.content(card()));
+    return Popup.new(`agent-pop-${a.address}`, hover).anchor("left_center").flex_none()
+      .when(cursorHere, el => el.content(card()));
   }
 
   subRow(t, parent, { terminal: k, status, lines }, shown, listed, byPriority) {
