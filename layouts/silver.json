@@ -1,0 +1,171 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Silver",
+  "preview": "mods/silver-tabs/preview.svg",
+  "titlebar": "none",
+  "traffic_lights": [14, 16],
+  "theme": "silver",
+  "font": "IBM Plex Mono",
+  "ui_font": "IBM Plex Mono",
+  "font_size": 14,
+  "font_weight": 400,
+  "font_weight_bold": 600,
+  "terminal_line_height": 1.12,
+  "terminal_padding": [10, 16],
+  "background": { "gradient": ["#E3E5E8", "#BCC0C5"], "angle": 180 },
+  "options": {
+    "sidebar_button": {
+      "kind": "choice",
+      "label": "Sidebar button",
+      "description": "What clicking the sidebar button does.",
+      "default": "rail",
+      "choices": [
+        { "value": "rail", "label": "Fold to rail" },
+        { "value": "hide", "label": "Hide" }
+      ]
+    },
+    "space_marks": {
+      "kind": "choice",
+      "label": "Space marks",
+      "description": "How spaces are marked in the sidebar.",
+      "default": "letter",
+      "choices": [
+        { "value": "color", "label": "Color" },
+        { "value": "letter", "label": "Letter" }
+      ]
+    },
+    "helpers": {
+      "kind": "choice",
+      "label": "Helpers",
+      "description": "How an agent's helpers start in the agents list. Your own folds are kept.",
+      "default": "show",
+      "choices": [
+        { "value": "show", "label": "Show" },
+        { "value": "folded", "label": "Folded" }
+      ]
+    }
+  },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": { "px": 268 },
+      "min": 44,
+      "max": 480,
+      "resizable": false,
+      "children": [
+        {
+          "id": "sidebar-top",
+          "type": "block",
+          "size": { "px": 48 },
+          "window_drag": true,
+          "content": { "mod": "silver-side", "props": { "part": "top" } }
+        },
+        {
+          "id": "sidebar-lists",
+          "type": "column",
+          "divider": { "width": 1, "color": "#00000000", "hover": "#D4AF37", "active": "#D4AF37" },
+          "children": [
+            {
+              "id": "spaces",
+              "type": "block",
+              "size": { "weight": 1 },
+              "min": 90,
+              "content": { "mod": "silver-side", "props": { "part": "spaces" } }
+            },
+            {
+              "id": "agents",
+              "type": "block",
+              "size": { "weight": 1 },
+              "min": 90,
+              "content": { "mod": "silver-side", "props": { "part": "agents" } }
+            }
+          ]
+        },
+        {
+          "id": "sidebar-footer",
+          "type": "block",
+          "size": { "px": 36 },
+          "content": { "mod": "silver-side", "props": { "part": "foot" } }
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "tabs",
+          "type": "block",
+          "size": { "px": 48 },
+          "window_drag": true,
+          "content": { "mod": "silver-tabs" }
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "resizable": false,
+          "children": [
+            { "id": "sheet-left-margin", "type": "row", "size": { "px": 10 }, "hidden": true, "children": [] },
+            {
+              "id": "sheet",
+              "type": "row",
+              "gap": 10,
+              "divider": { "width": 1, "color": "#00000000", "hover": "#D4AF37", "active": "#D4AF37" },
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 10,
+                      "radius": 13,
+                      "background": "background",
+                      "border": { "width": 1, "color": "border" },
+                      "focus": { "width": 2, "color": "#D4AF37" },
+                      "focus_lone": false,
+                      "veil": 0.12,
+                      "lone": true,
+                      "header": {
+                        "content": { "mod": "silver-pane" },
+                        "program_background": true,
+                        "height": 32
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "panel",
+                  "type": "column",
+                  "hidden": true,
+                  "size": { "px": 368 },
+                  "min": 280,
+                  "max": 900,
+                  "background": "background",
+                  "radius": 13,
+                  "border": { "width": 1, "color": "border" },
+                  "children": [
+                    {
+                      "id": "panel-body",
+                      "type": "stack",
+                      "active": "files",
+                      "children": [
+                        { "id": "files", "type": "block", "content": { "mod": "files", "props": { "bare": true } } },
+                        { "id": "changes", "type": "block", "content": { "mod": "changes", "props": { "bare": true } } }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            { "id": "sheet-right-margin", "type": "row", "size": { "px": 10 }, "children": [] }
+          ]
+        },
+        { "id": "work-bottom", "type": "row", "size": { "px": 10 }, "children": [] }
+      ]
+    }
+  ]
+}
