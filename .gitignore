@@ -1,0 +1,24 @@
+# Track only personal config; Herdr rewrites shipped mods, layouts and generated files.
+/*
+!/.gitignore
+!/README.md
+!/keys.json
+!/settings.json
+!/programs.json
+!/AGENTS.local.md
+!/themes/
+/themes/atom-one-dark.json
+/themes/win98.json
+!/layouts/
+/layouts/main.json
+/layouts/terminals.json
+/layouts/win98.json
+/layouts/win98.svg
+/layouts/.state/
+!/mods/
+/mods/*
+!/mods/picker-plus/
+!/mods/silver-*/
+*.d.ts
+jsconfig.json
+*.error
