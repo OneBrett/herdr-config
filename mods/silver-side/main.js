@@ -4,6 +4,7 @@ import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme,
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
+import { surface } from "./squircle.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
 export default class SheetSide extends View {
@@ -21,15 +22,17 @@ export default class SheetSide extends View {
   }
 
   button(t, id, glyph, label, action) {
-    return h_flex().id(id).size(26).flex_none().items_center().justify_center().rounded(7)
-      .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().tooltip(label)
+    return surface(this, id, { r: 9, hover: t.hover }, h_flex()).size(26).flex_none().items_center().justify_center()
+      .text_color(t.dim).hover(s => s.text_color(t.foreground)).cursor_pointer().tooltip(label)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(icon(glyph, 15));
   }
 
   search(t, mac, width) {
     const hint = formatShortcut(keys().find(k => k.section === "global" && k.action === "app.palette")?.keys, mac);
-    return h_flex().id("sheet-search").h(28).flex_1().min_w(0).items_center().px(9).gap(8).rounded(7)
-      .bg(t.hover).text_color(t.dim).hover(s => s.bg(t.selected).text_color(t.foreground)).cursor_pointer()
+    // A recessed paper well, the one text field in the chrome.
+    return surface(this, "sheet-search", { r: 10, fill: t.raised, line: t.border }, h_flex())
+      .h(30).flex_1().min_w(0).items_center().px(9).gap(8)
+      .text_color(t.dim).hover(s => s.text_color(t.foreground)).cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("app.palette"))
       .child(image("frame/welcome/herdr.png").size(16).rounded(4).flex_none())
       .child(div().flex_1().min_w(0).truncate().text_size(12.5).child("Search or run"))
@@ -82,8 +85,8 @@ export default class SheetSide extends View {
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
-      .child(h_flex().id("sheet-machines").h(28).min_w(0).px(8).gap(9).items_center().rounded(7)
-        .text_size(12.5).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground)).cursor_pointer().on_click(openMachines)
+      .child(surface(this, "sheet-machines", { r: 10, hover: t.hover }, h_flex()).h(28).min_w(0).px(8).gap(9).items_center()
+        .text_size(12.5).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
         .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
       .child(settings);

@@ -5,6 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
+import { squircleBox, squircleTile, surface } from "./squircle.js";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -66,20 +67,20 @@ export const PALETTE = [
 export const DEFAULT_COLOR = PALETTE[0][0];
 // A colored square with the space's first letter, or its leading emoji. Theme colors can be
 // too pale under a letter, so color names map to one strong color per hue, light and dark alike.
-const STRONG = { ansi6: "#1b8a7e", ansi3: "#c8653a", ansi4: "#3f74d9", ansi5: "#7461e0", ansi2: "#2f8f55", ansi1: "#c24f84" };
+const STRONG = { ansi6: "#2EC4B6", ansi3: "#FFD166", ansi4: "#0B1320", ansi5: "#D4AF37", ansi2: "#FF6B35", ansi1: "#FF2800" };
 const lettersOn = () => layoutOptions().space_marks === "letter";
 // The color a space shows: the swatches in its menu use the same one.
-export const markFill = (t, color) => lettersOn() && STRONG[color ?? DEFAULT_COLOR] || colorFill(t, color);
+export const markFill = (t, color) => STRONG[color ?? DEFAULT_COLOR] || colorFill(t, color);
 const luminance = hex => {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const letterMark = (name, fill, size, text) => h_flex().size(size).flex_none().rounded(5).bg(fill)
-  .items_center().justify_center().text_size(text).font_bold()
-  // White on the strong colors; on a custom color, whichever of white or near-black reads better.
-  .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
-  .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"));
+// Ink on light marks (yellow, gold, teal), paper on dark ones.
+export const markInk = fill => /^#[0-9a-f]{6}$/i.test(fill) && luminance(fill) > 0.3 ? "#111111" : "#F6F5F2";
+const letterMark = (name, fill, size, text) => squircleTile(size, size * 0.34, fill,
+  div().text_size(text).font_bold().text_color(markInk(fill))
+    .child(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?")));
 
 const colorFill = (t, color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color)
   ? color : t[color ?? DEFAULT_COLOR] ?? t[DEFAULT_COLOR];
@@ -527,16 +528,11 @@ export class SpaceList {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
-    return v_flex()
-      .relative()
-      .id(`space-${w.id}`)
+    return surface(this, `space-${w.id}`, { r: 10, fill: on ? t.selected : null, line: on ? t.border : null, hover: on ? null : t.hover }, v_flex())
       .px(8)
       .h(tree ? 28 : 30)
       .flex_none()
       .justify_center()
-      .rounded(7)
-      .when(on, (el) => el.bg(t.selected))
-      .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
         div().absolute().left(0).right(0).h(2).bg(t.accent)
@@ -575,7 +571,7 @@ export class SpaceList {
           .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
           .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
           .when(!tree && !letters, el => el.child(h_flex().w(15).flex_none().items_center().justify_center()
-            .child(emoji ? div().text_size(13).child(emoji) : div().size(9).rounded(3).bg(fill))))
+            .child(emoji ? div().text_size(13).child(emoji) : squircleBox(9, 3.5, fill))))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(on ? t.foreground : t.muted).child(emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
       );
@@ -583,23 +579,18 @@ export class SpaceList {
 
   compact({ w }, t, fill) {
     const emoji = EMOJI.exec(w.name)?.[0];
-    return railCell(h_flex()
-      .id(`space-${w.id}`)
-      .relative()
+    return railCell(surface(this, `space-${w.id}`, { r: 9, fill: w.active ? t.selected : null, line: w.active ? t.border : null, hover: w.active ? null : t.hover }, h_flex())
       .w(RAIL_CELL)
       .h(26)
-      .rounded(6)
       .justify_center()
       .items_center()
-      .when(w.active, (el) => el.bg(t.selected))
-      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click(() => run("space.select", { id: w.id }))
       .on_mouse_down("right", () => this.menu(w))
       .tooltip(w.name)
       // The same mark as the open list (the color dot a size up), so a folded space is still recognised.
       .child(lettersOn() ? letterMark(w.name, fill, 18, 10.5)
         : emoji ? div().text_size(14).child(emoji)
-        : div().size(12).rounded(4).bg(fill).opacity(w.active ? 1 : 0.75))
+        : squircleBox(12, 4.5, fill).opacity(w.active ? 1 : 0.75))
       .child(div().absolute().right(2).text_size(10).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 

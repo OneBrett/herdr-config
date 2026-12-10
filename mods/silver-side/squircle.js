@@ -57,14 +57,15 @@ export function squircleBox(size, r, fill, line) {
 }
 
 /**
- * A flexible squircle surface: measures itself, then paints. `view` keeps the sizes.
- * Before the first layout it falls back to a plain rounded fill.
+ * Makes `el` a flexible squircle surface: it measures itself, then paints. `view` keeps
+ * sizes and the hovered id. Before the first layout it falls back to a plain rounded fill.
  */
-export function surface(view, id, { r = 10, fill = null, line = null, lineWidth = 1 } = {}) {
+export function surface(view, id, { r = 10, fill = null, line = null, lineWidth = 1, hover = null } = {}, el = div()) {
   view.__sq ??= new Map();
   const size = view.__sq.get(id);
-  const el = div()
-    .id(id)
+  const hovered = hover && view.__hover === id;
+  const paint = hovered ? hover : fill;
+  el.id(id)
     .relative()
     .on_size_change((s, cx) => {
       const z = Number(settings()?.zoom) || 1;
@@ -74,8 +75,22 @@ export function surface(view, id, { r = 10, fill = null, line = null, lineWidth 
       view.__sq.set(id, next);
       cx.notify();
     });
-  if (size) return el.child(squircleLayer(size.w, size.h, r, fill, line, lineWidth));
-  if (fill) el.bg(fill);
+  if (hover) {
+    el.on_hover((on, cx) => {
+      if (on) view.__hover = id;
+      else if (view.__hover === id) view.__hover = null;
+      cx.notify();
+    });
+  }
+  if (size) return el.child(squircleLayer(size.w, size.h, r, paint, line, lineWidth));
+  if (paint) el.bg(paint);
   if (line) el.border_1().border_color(line);
   return el.rounded(r * 0.7);
+}
+
+/** A centered squircle tile around `content`, such as a letter mark. */
+export function squircleTile(size, r, fill, content, line = null) {
+  return div().relative().flex().flex_none().size(size).items_center().justify_center()
+    .child(squircleLayer(size, size, r, fill, line))
+    .child(content);
 }
