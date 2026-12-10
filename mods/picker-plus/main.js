@@ -125,7 +125,8 @@ export default class Picker extends View {
     else if (r.kind === "space") run("space.new", { machine: r.machine ?? "" });
   }
 
-  glyph(t, st) {
+  glyph(t, st, still) {
+    if (st === "working" && still) return div().w(12).flex_none().text_color(t.working).child("●");
     if (st === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
     return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
   }
@@ -172,7 +173,20 @@ export default class Picker extends View {
         : el;
     const visible = (i) => !fixed || (tops[i] + hOf(i) > this.scroll && tops[i] < this.scroll + height);
 
-    const row = (r) => {
+    // The space title of the top row stays pinned; the next title pushes it up.
+    let pinTop = null;
+    const first = fixed ? rows.findIndex((_, i) => tops[i] + hOf(i) > this.scroll) : -1;
+    const pin = first >= 0 ? headOf[first] : -1;
+    if (pin >= 0 && tops[pin] < this.scroll) {
+      let end = pin + 1;
+      while (end < rows.length && headOf[end] === pin) end++;
+      pinTop = Math.min(0, (end < rows.length ? tops[end] : total) - this.scroll - H.head);
+    }
+    // A spin animation paints past the list's clip, so a cut row gets a still glyph.
+    const clear = (i) =>
+      !fixed || (tops[i] >= this.scroll + (pinTop === null ? 0 : pinTop + H.head) && tops[i] + hOf(i) <= this.scroll + height);
+
+    const row = (r, i) => {
       if (r.kind === "head") {
         return h_flex()
           .px(10)
@@ -236,23 +250,14 @@ export default class Picker extends View {
         .when(on, (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover))
         .on_click(() => this.go(r))
-        .child(this.glyph(t, r.ctx.status))
+        .child(this.glyph(t, r.ctx.status, !clear(i)))
         .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
         .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
         .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")));
     };
 
-    // The space title of the top row stays pinned; the next title pushes it up.
-    let pinned = null;
-    const first = fixed ? rows.findIndex((_, i) => tops[i] + hOf(i) > this.scroll) : -1;
-    const pin = first >= 0 ? headOf[first] : -1;
-    if (pin >= 0 && tops[pin] < this.scroll) {
-      let end = pin + 1;
-      while (end < rows.length && headOf[end] === pin) end++;
-      const top = Math.min(0, (end < rows.length ? tops[end] : total) - this.scroll - H.head);
-      pinned = row(rows[pin]).absolute().left(0).right(0).top(top).h(H.head).bg(t.popover);
-    }
+    const pinned = pinTop === null ? null : row(rows[pin], pin).absolute().left(0).right(0).top(pinTop).h(H.head).bg(t.popover);
 
     return v_flex()
       .id("picker")
@@ -307,7 +312,7 @@ export default class Picker extends View {
               while (this.at > 0 && tops[ri()] + hOf(ri()) > this.scroll + height) this.at--;
               cx.notify();
             }))
-          .children([...rows.map((r, i) => (visible(i) ? place(row(r), i) : null)), pinned].filter(Boolean)),
+          .children([...rows.map((r, i) => (visible(i) ? place(row(r, i), i) : null)), pinned].filter(Boolean)),
       );
   }
 }
