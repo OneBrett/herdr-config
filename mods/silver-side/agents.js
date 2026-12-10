@@ -1,8 +1,8 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { squircleLayer, surface } from "./squircle.js";
-import { POINTED } from "./spaces.js";
-import { agents, terminals, panes, focused, spaces, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+export const POINTED = "silver-side.pointed-space";
+import { agents, terminals, panes, focused, spaces, hc, run, shared, setShared, setAgentOrder, window, layoutOptions } from "herdr";
 
 const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
 const urgency = status => rank[status] ?? 0;
@@ -96,7 +96,19 @@ export class AgentList {
     catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
 
+    this.order = []; // top-level agents in the order their rows are drawn
+    this.cursor = null; // the keyboard cursor's agent address while the list has the keyboard
     if (persist) cx.timer.every(30000, cx => { if (window()?.visible && agents().length) cx.notify(); });
+  }
+
+  // The space under the pointer or the keyboard cursor; the spaces list outlines it.
+  point(space) {
+    if ((shared(POINTED) ?? null) !== space) setShared(POINTED, space);
+  }
+
+  hoverSpace(a, over) {
+    if (over) this.point(a.space);
+    else if (shared(POINTED) === a.space) this.point(this.order.find(o => o.address === this.cursor)?.space ?? null);
   }
 
   restorePins(all) {
@@ -204,13 +216,14 @@ export class AgentList {
     const title = full ? a.space_name || label : detail ?? (/^\d+$/.test(label) ? a.program?.name || label : label);
     const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
     const fill = a.focused ? t.selected : this.hovered === a.address ? t.hover : null;
-    const pointed = shared(POINTED) === a.space;
-    return surface(this, `agent-${a.address}`, { r: 10, fill, line: pointed ? t.accent : a.focused ? t.border : null }, h_flex())
+    this.order.push(a);
+    return surface(this, `agent-${a.address}`, { r: 10, fill, line: this.cursor === a.address ? t.accent : a.focused ? t.border : null }, h_flex())
       .h(30).px(8).gap(7).flex_none().items_center().cursor_pointer()
       .tooltip([a.space_name, detail, machine].filter(Boolean).join(" · "))
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
+        this.hoverSpace(a, over);
         cx.notify();
       })
       .on_click(() => run("pane.focus", { pane: a.pane }))
@@ -298,8 +311,9 @@ export class AgentList {
     const ordered = [...pinned, ...rest];
     setAgentOrder(ordered.map(({ agent }) => agent.address));
     // A fixed cell centered in the rail: the rail is wider where window buttons sit above it.
-    if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(surface(this, `agent-${a.address}`, { r: 9, fill: a.focused ? t.selected : null, line: shared(POINTED) === a.space ? t.accent : a.focused ? t.border : null, hover: a.focused ? null : t.hover }, h_flex()).w(36).h(26).px(1).gap(3)
-      .flex_none().items_center()
+    this.order = rail ? ordered.map(({ agent }) => agent) : [];
+    if (rail) return ordered.map(({ agent: a }, i) => h_flex().flex_none().justify_center().child(surface(this, `agent-${a.address}`, { r: 9, fill: a.focused ? t.selected : null, line: this.cursor === a.address ? t.accent : a.focused ? t.border : null, hover: a.focused ? null : t.hover }, h_flex()).w(36).h(26).px(1).gap(3)
+      .flex_none().items_center().on_hover((over) => this.hoverSpace(a, over))
       .tooltip(`${a.space_name} · ${a.tab_name}`).on_click(() => run("pane.focus", { pane: a.pane }))
       .child(h_flex().flex_1().min_w(0).justify_end().child(appIcon(a.program, 15, t) ?? div().text_color(a.focused ? t.foreground : t.muted).child(String(i + 1))))
       .child(mark(t, a.status, true))));

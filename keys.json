@@ -60,7 +60,7 @@
     "ctrl-9": "space.select:9",
     "ctrl-space w": "mod.open:picker-plus",
     "ctrl-space g": "mod.open:picker",
-    "ctrl-space e": "silver-side.spaces-nav",
+    "ctrl-space e": "silver-side.agents-nav",
     "ctrl-space c": "tab.new",
     "ctrl-space n": "tab.next",
     "ctrl-space p": "tab.prev",

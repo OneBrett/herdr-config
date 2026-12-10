@@ -2,7 +2,7 @@ import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { agents, appHome, checking, focused, keys, layout, nextCommand, openOverlay, props, readTextFile, run, settings as appSettings, setShared, shared, spaces, theme, updates, window, writeTextFile } from "herdr";
 
-const NAV_KEY = "silver-side.spaces-nav";
+const NAV_KEY = "silver-side.agents-nav";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
@@ -18,18 +18,18 @@ export default class SheetSide extends View {
     if (this.part === "spaces") {
       this.spaces = new SpaceList(cx, persist);
       this.scroll = ScrollHandle.new();
-      this.navHandle = cx.focus_handle();
-      this.navToken = shared(NAV_KEY);
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
+      this.navHandle = cx.focus_handle();
+      this.navToken = shared(NAV_KEY);
     }
     if (!persist) return;
-    // A key command may reach any shown copy; the shared token hands it to the spaces copy.
+    // A key command may reach any shown copy; the shared token hands it to the agents copy.
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (c !== "spaces-nav") continue;
-        if (this.spaces) this.startNav();
+        if (c !== "agents-nav") continue;
+        if (this.agents) this.startNav();
         else setShared(NAV_KEY, Date.now());
         cx.notify();
       }
@@ -37,10 +37,10 @@ export default class SheetSide extends View {
   }
 
   startNav() {
-    const order = this.spaces.order;
+    const order = this.agents.order;
     if (!order.length) return;
     this.returnPane = focused()?.pane ?? null;
-    this.setCursor(spaces().find(s => s.active)?.id ?? order[0]);
+    this.setCursor((order.find(a => a.focused) ?? order[0]).address);
     this.navSeen = false;
     this.navHandle.focus();
   }
@@ -50,41 +50,32 @@ export default class SheetSide extends View {
     if (pane) run("pane.focus", { pane });
   }
 
-  setCursor(id) {
-    this.spaces.cursor = id;
-    this.spaces.point(id);
-    if (id !== null) this.revealCursor();
+  cursorAgent() {
+    return this.agents.order.find(a => a.address === this.agents.cursor) ?? null;
+  }
+
+  setCursor(address) {
+    this.agents.cursor = address;
+    this.agents.point(this.cursorAgent()?.space ?? null);
   }
 
   moveCursor(by) {
-    const order = this.spaces.order;
-    const at = order.indexOf(this.spaces.cursor);
-    this.setCursor(order[(Math.max(at, 0) + by + order.length) % order.length]);
-  }
-
-  // Rows map to scroll children only inside one machine group, so offset from the active row.
-  revealCursor() {
-    const { order, activeAt } = this.spaces;
-    const active = order.findIndex(id => spaces().find(s => s.id === id)?.active);
-    const shift = activeAt >= 0 && active >= 0 ? activeAt - active : 0;
-    this.scroll.scroll_to_item(order.indexOf(this.spaces.cursor) + shift);
+    const order = this.agents.order;
+    const at = order.findIndex(a => a.address === this.agents.cursor);
+    this.setCursor(order[(Math.max(at, 0) + by + order.length) % order.length].address);
   }
 
   navKey(e, cx) {
-    const id = this.spaces.cursor;
-    if (id === null) return;
+    const a = this.cursorAgent();
+    if (!a) return;
     const k = e.key;
     if (k === "r" && e.modifiers.control) {
       this.endNav(null);
-      openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: id, action: "remove" } });
+      openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: a.space, action: "remove" } });
     } else if (k === "down" || k === "j") this.moveCursor(1);
     else if (k === "up" || k === "k") this.moveCursor(-1);
-    else if (k === "enter") {
-      this.endNav(null);
-      run("space.select", { id });
-      // space.select does not move the keyboard off this list, so hand it to the new space's pane.
-      cx.timer.after(60, () => { const pane = focused()?.pane; if (pane) run("pane.focus", { pane }); });
-    } else if (k === "escape") this.endNav(this.returnPane);
+    else if (k === "enter") this.endNav(a.pane);
+    else if (k === "escape") this.endNav(this.returnPane);
     else return;
     cx.stop_propagation();
     cx.notify();
@@ -187,22 +178,8 @@ export default class SheetSide extends View {
     cx.notify();
   }
 
-  spaceList(t, narrow, mac, width, cx) {
+  spaceList(t, narrow, mac, width) {
     const searchRow = mac && !narrow && !window()?.fullscreen;
-    const token = shared(NAV_KEY);
-    if (token !== this.navToken) {
-      this.navToken = token;
-      // Focus and scroll cannot change inside a render.
-      cx.timer.after(0, (cx) => { this.startNav(); cx.notify(); });
-    }
-    if (this.spaces.cursor !== null) {
-      // A click elsewhere takes the keyboard: drop the cursor.
-      if (this.navHandle.is_focused()) this.navSeen = true;
-      else if (this.navSeen) {
-        this.spaces.cursor = null;
-        cx.timer.after(0, (cx) => { this.spaces.point(null); cx.notify(); });
-      }
-    }
     const allSpaces = spaces();
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     const active = allSpaces.find(s => s.active)?.id;
@@ -212,9 +189,7 @@ export default class SheetSide extends View {
       this.narrow = narrow;
       this.revealSpace();
     }
-    return v_flex().id("sheet-spaces-root").size_full().min_h(0).text_size(13)
-      .track_focus(this.navHandle)
-      .on_key_down((e, cx) => this.navKey(e, cx))
+    return v_flex().size_full().min_h(0).text_size(13)
       .on_window_mouse_move((e, cx) => {
         if (e.pressed_button !== "left") this.cancelSpaceDrag(cx);
       })
@@ -233,12 +208,28 @@ export default class SheetSide extends View {
         .children(spaceRows));
   }
 
-  agentList(t, narrow) {
+  agentList(t, narrow, cx) {
+    const token = shared(NAV_KEY);
+    if (token !== this.navToken) {
+      this.navToken = token;
+      // Focus cannot change inside a render.
+      cx.timer.after(0, (cx) => { this.startNav(); cx.notify(); });
+    }
+    if (this.agents.cursor !== null) {
+      // A click elsewhere takes the keyboard: drop the cursor.
+      if (this.navHandle.is_focused()) this.navSeen = true;
+      else if (this.navSeen) {
+        this.agents.cursor = null;
+        cx.timer.after(0, (cx) => { this.agents.point(null); cx.notify(); });
+      }
+    }
     const grouped = groupedBySpace();
     const sort = this.button(t, "sheet-agent-sort", grouped ? "layers" : "clock",
       `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
       () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } }));
     return v_flex().size_full().min_h(0).text_size(13)
+      .track_focus(this.navHandle)
+      .on_key_down((e, cx) => this.navKey(e, cx))
       .when(!narrow, el => el.child(this.heading(t, this.agentsTitle(t)).mx(8).mt(6).child(sort)))
       .when(!narrow && agents().length === 0, el => el.child(div().px(16).text_size(12).line_height("18px").text_color(t.dim)
         .tooltip("Older versions and agents inside tmux may not report it.")
@@ -261,8 +252,8 @@ export default class SheetSide extends View {
     switch (this.part) {
       case "top": return this.top(t, narrow, window()?.platform === "macos", width);
       case "foot": return this.footer(t, narrow);
-      case "agents": return this.agents ? this.agentList(t, narrow) : div().size_full();
-      default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width, cx) : div().size_full();
+      case "agents": return this.agents ? this.agentList(t, narrow, cx) : div().size_full();
+      default: return this.spaces ? this.spaceList(t, narrow, window()?.platform === "macos", width) : div().size_full();
     }
   }
 }

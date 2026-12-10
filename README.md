@@ -57,7 +57,7 @@ terminal, press it two times.
 |---|---|
 | `ctrl+space w` | Go to a tab, space or agent (picker-plus) |
 | `ctrl+space g` | Go to (the shipped picker) |
-| `ctrl+space e` | Cursor on the sidebar Spaces list: `j`/`k` or `↑`/`↓` move, `Enter` goes, `ctrl+r` removes the worktree (asks first), `Esc` leaves |
+| `ctrl+space e` | Cursor on the sidebar Agents list, with its space outlined: `j`/`k` or `↑`/`↓` move, `Enter` goes, `ctrl+r` removes the agent's worktree (asks first), `Esc` leaves |
 | `ctrl+space c` | New tab |
 | `ctrl+space n` / `p` | Next / previous tab |
 | `ctrl+space 1`–`9` | Go to tab 1–9 |
