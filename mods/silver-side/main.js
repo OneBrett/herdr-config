@@ -1,6 +1,6 @@
-import { View, div, image } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, keys, layout, openOverlay, props, run, spaces, theme, updates, window } from "herdr";
+import { agents, appHome, checking, keys, layout, openOverlay, props, readTextFile, run, settings as appSettings, spaces, theme, updates, window, writeTextFile } from "herdr";
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
@@ -82,6 +82,7 @@ export default class SheetSide extends View {
     if (narrow) return h_flex().size_full().items_center().justify_center()
       .child(this.button(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines).w(22))
       .child(settings.w(22));
+    const right = h_flex().gap(2).flex_none().items_center().child(this.modeButton(t)).child(settings);
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
     return h_flex().size_full().px(8).items_center().justify_between().border_t(1).border_color(t.border)
@@ -89,7 +90,22 @@ export default class SheetSide extends View {
         .text_size(12.5).text_color(t.muted).hover(s => s.text_color(t.foreground)).cursor_pointer().on_click(openMachines)
         .child(icon(machine ? "server" : "monitor", 15))
         .child(div().min_w(0).truncate().child(label)).child(icon("chevron-down", 13)))
-      .child(settings);
+      .child(right);
+  }
+
+  // Flips light and dark by saving settings.json's appearance, which Herdr applies live.
+  modeButton(t) {
+    const dark = Boolean(appSettings().dark);
+    return surface(this, "sheet-mode", { r: 9, hover: t.hover }, h_flex()).size(26).flex_none().items_center().justify_center()
+      .text_color(t.dim).hover(s => s.text_color(t.foreground)).cursor_pointer().tooltip(dark ? "Light mode" : "Dark mode")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => cx.spawn(async () => {
+        const path = `${appHome()}/settings.json`;
+        const old = await readTextFile(path);
+        const next = { ...(old ? JSON.parse(old) : {}), appearance: dark ? "light" : "dark" };
+        await writeTextFile(path, `${JSON.stringify(next, null, 2)}\n`, old);
+      }))
+      .child(svg(`mods/silver-side/${dark ? "sun" : "moon"}.svg`).size(15).flex_none());
   }
 
   revealSpace() {
