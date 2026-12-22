@@ -4,11 +4,11 @@
 // switch, right-click for its menu, drag to reorder.
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, Popup } from "gpui-base";
 import { squircleBox, squircleTile, surface } from "./squircle.js";
-import { POINTED } from "./agents.js";
+import { POINTED, labelsFor } from "./agents.js";
 import { settleGroup } from "./background.js";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { agents, spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -123,6 +123,8 @@ export class SpaceList {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.order = []; // space ids in the order their rows are drawn (folded machines left out)
+    this.cursor = null; // the keyboard cursor's space id while the list has the keyboard
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
     this.machinesLoaded = false;
@@ -413,14 +415,18 @@ export class SpaceList {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
+    this.order = rows.map(r => r.w.id);
     const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
     const draw = r => {
       const fill = markFill(t, colors[r.w.id]);
-      return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      const row = collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
+      return Popup.new(`space-pop-${r.w.id}`, row).anchor("left_center").flex_none()
+        .when(this.cursor === r.w.id, el => el.content(this.titleCard(r.w, t)));
     };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
+    this.cursorAt = -1;
     let before = 0;
     const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
     const loading = m => {
@@ -432,9 +438,12 @@ export class SpaceList {
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex(r => r.w.active);
+      this.cursorAt = rows.findIndex(r => r.w.id === this.cursor);
       return rows.map(draw);
     }
     const machineNames = [null, ...remote];
+    this.order = machineNames.flatMap(m => this.folded.has(m) ? []
+      : rows.filter(r => (r.w.machine ?? null) === m).map(r => r.w.id));
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
@@ -492,6 +501,8 @@ export class SpaceList {
       const items = [cell(head), ...guidance, ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)])];
       const first = folded ? -1 : mine.findIndex(r => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
+      const cur = folded ? -1 : mine.findIndex(r => r.w.id === this.cursor);
+      if (cur >= 0) this.cursorAt = before + 1 + guidance.length + cur;
       before += items.length;
       return items;
     });
@@ -526,12 +537,28 @@ export class SpaceList {
       .when(g.behind > 0, (el) => el.child(div().flex_none().child(`\u2193${g.behind}`)));
   }
 
+  // The same card the Agents cursor shows, with a line per agent in the space.
+  titleCard(w, t) {
+    const all = agents();
+    const labels = labelsFor(all);
+    return v_flex().ml(8).px(10).py(6).gap(2).rounded(8).bg(t.popover).border_1().border_color(t.border).shadow_md()
+      .text_size(12.5).text_color(t.foreground).child(w.name)
+      .children(all.filter(a => a.space === w.id).map(a =>
+        div().text_size(11.5).text_color(t.dim).child(labels.get(a.address).detail ?? a.program?.name ?? a.address)));
+  }
+
+  // Teal for this list's keyboard cursor; the accent marks a space pointed at from Agents.
+  outline(w, t) {
+    if (this.cursor === w.id) return t.ansi6;
+    if (shared(POINTED) === w.id) return t.accent;
+    return w.active ? t.border : null;
+  }
+
   row({ w, i, g, tree }, t, fill, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const letters = lettersOn();
-    const pointed = shared(POINTED) === w.id;
-    return surface(this, `space-${w.id}`, { r: 10, fill: on ? t.selected : null, line: pointed ? t.accent : on ? t.border : null, hover: on ? null : t.hover }, v_flex())
+    return surface(this, `space-${w.id}`, { r: 10, fill: on ? t.selected : null, line: this.outline(w, t), hover: on ? null : t.hover }, v_flex())
       .px(8)
       .h(tree ? 28 : 30)
       .flex_none()
@@ -583,8 +610,7 @@ export class SpaceList {
   compact({ w }, t, fill) {
     const emoji = EMOJI.exec(w.name)?.[0];
     const status = settleGroup(w.status, a => a.space === w.id);
-    const pointed = shared(POINTED) === w.id;
-    return railCell(surface(this, `space-${w.id}`, { r: 9, fill: w.active ? t.selected : null, line: pointed ? t.accent : w.active ? t.border : null, hover: w.active ? null : t.hover }, h_flex())
+    return railCell(surface(this, `space-${w.id}`, { r: 9, fill: w.active ? t.selected : null, line: this.outline(w, t), hover: w.active ? null : t.hover }, h_flex())
       .w(RAIL_CELL)
       .h(26)
       .justify_center()

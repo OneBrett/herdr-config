@@ -74,7 +74,8 @@ terminal, press it two times.
 | `ctrl+space shift+h` `j` `k` `l` | Swap the pane in that direction |
 | `ctrl+space shift+p` | Rename pane |
 | `ctrl+space b` | Show or hide the sidebar |
-| `ctrl+space s` | Settings |
+| `ctrl+space s` | Cursor on the sidebar Spaces list, outlined in teal: same keys as `ctrl+space e` |
+| `ctrl+space ,` | Settings |
 | `ctrl+space ?` | Help |
 | `ctrl+space ctrl+space` | Send `ctrl+space` to the terminal |
 
