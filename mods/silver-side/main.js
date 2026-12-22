@@ -7,6 +7,7 @@ const NAV_KEYS = { "agents-nav": "silver-side.agents-nav", "spaces-nav": "silver
 import { AgentList, groupedBySpace } from "./agents.js";
 import { SidebarMenu, formatShortcut, icon } from "./menus.js";
 import { SpaceList } from "./spaces.js";
+import { startMergedWatch } from "./merged.js";
 import { surface } from "./squircle.js";
 import { SIDEBAR, DEFAULT_SIDEBAR_WIDTH, expanded, findNode, sidebarMode, rememberWidth, toggleSidebar } from "./sidebar.js";
 
@@ -28,6 +29,7 @@ export default class SheetSide extends View {
       this.navHandle = cx.focus_handle();
       this.navToken = shared(this.navKey);
     }
+    if (this.part === "foot" && persist) startMergedWatch(cx);
     if (!persist) return;
     // A key command may reach any shown copy; the shared token hands it to the copy with that list.
     cx.spawn(async (cx) => {

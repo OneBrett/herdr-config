@@ -170,7 +170,9 @@ export default class Worktree extends View {
     this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
     this.handle = cx.focus_handle();
-    this.handle.focus(); // the root is mounted from the first frame: keep the keyboard here while loading
+    // auto: a merged PR's remove, opened by silver-side; it runs without the keyboard.
+    this.auto = Boolean(props()?.auto);
+    if (!this.auto) this.handle.focus(); // the root is mounted from the first frame: keep the keyboard here while loading
     if (props()?.action !== "remove") this.input.focus();
     this.busy = false;
     this.error = "";
@@ -197,13 +199,17 @@ export default class Worktree extends View {
         if (repo && this.opening) this.list = await checkouts(repo, this.on);
         this.repo = repo;
         cx.notify();
+        if (this.auto) return await this.autoRemove(cx);
         // The list (and with it the filter input) only mounts once loading is
         // done, so the keyboard must move there now — a focus call made while
         // loading lands on nothing and the dialog stays keyboard-dead.
         this.handle.focus();
         if (props().action !== "remove") cx.timer.after(100, () => this.input.focus());
         if (props().branch) await this.work(cx);
-      } catch (error) { this.repo = null; this.error = String(error); cx.notify(); }
+      } catch (error) {
+        this.repo = null; this.error = String(error); cx.notify();
+        if (this.auto) { notify({ title: "Worktree not removed", body: this.error, level: "error" }); this.close(); }
+      }
     });
   }
 
@@ -214,6 +220,23 @@ export default class Worktree extends View {
 
   close() {
     closeOverlay(props().overlay);
+  }
+
+  // Work that would be lost keeps the worktree; the person removes it by hand.
+  async autoRemove(cx) {
+    const name = this.space()?.name || this.repo?.top || "";
+    const risk = !this.repo?.linked ? null
+      : this.dirty ? "it has uncommitted changes"
+      : this.unpushed.length ? `submodule ${this.unpushed.join(", ")} has unpushed commits` : "";
+    if (risk === null || risk) {
+      if (risk) notify({ title: "Worktree kept", body: `${name}: the PR is merged, but ${risk}.`, level: "warning" });
+      return this.close();
+    }
+    await this.work(cx);
+    if (this.error) {
+      notify({ title: "Worktree not removed", body: `${name}: ${this.error}`, level: "error" });
+      this.close();
+    } else notify({ title: "Worktree removed", body: `${name}: its PR is merged.`, level: "success" });
   }
 
   go(cx) {
@@ -414,7 +437,8 @@ export default class Worktree extends View {
     const remove = props()?.action === "remove";
     const s = this.space();
     const r = this.repo;
-    const title = remove ? `Remove worktree ${s?.name ?? ""}?` : `New worktree${r ? ` of ${r.name}` : ""}`;
+    const title = this.auto ? `PR merged: removing worktree ${s?.name ?? ""}`
+      : remove ? `Remove worktree ${s?.name ?? ""}?` : `New worktree${r ? ` of ${r.name}` : ""}`;
     const detail =
       r === undefined
         ? "…"
