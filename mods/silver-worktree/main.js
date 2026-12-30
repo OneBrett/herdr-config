@@ -3,7 +3,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar } from "gpui-base";
-import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile, notify } from "herdr";
+import { run, props, closeOverlay, theme, spaces, panes, exec, home, appHome, readTextFile, notify } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s, all = panes()) {
@@ -81,19 +81,21 @@ async function archiveScript(top, on) {
   return typeof script === "string" ? script.trim() : "";
 }
 
-const ARCHIVE_FAILED = 90;
-
-// The archive script and the remove in one exec: a closed dialog cancels its tasks but not a
-// started exec, so the archive never runs without the remove after it.
-async function archiveAndRemove(main, top, force, on) {
-  const script = await archiveScript(top, on);
-  const body = `${script ? `{ ${script}\n} || exit ${ARCHIVE_FAILED}\n` : ""}git -C "$1" worktree remove ${force ? "--force " : ""}"$2"`;
+// Wait, archive and remove in one exec: a closed dialog cancels its tasks but not a started exec.
+// A failed archive does not stop the remove; `doctor --fix` frees the rest once the folder is gone.
+async function archiveAndRemove(main, top, script, force, on) {
+  const body = `sleep 3
+${script ? `( ${script}\n) || echo "The archive script failed." >&2\n` : ""}cd "$1" || exit 1
+for try in 1 2 3; do
+  git worktree remove ${force ? "--force " : ""}"$2" && exit 0
+  sleep 1
+done
+osascript -e 'on run a' -e 'display notification (item 1 of a) with title "Worktree not removed"' -e 'end run' "$2" >/dev/null 2>&1
+exit 1`;
   // An interactive login shell, because mise and nodenv load from .zshrc only.
-  const r = await exec("zsh", ["-lic", body, "zsh", main, top], { cwd: top, on, timeout: 900_000 });
+  const r = await exec("zsh", ["-lic", body, "zsh", main, top], { cwd: top, on, timeout: 600_000 });
   if (r.code === 0) return "";
-  const tail = `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim().split("\n").slice(-3).join("\n");
-  if (r.code === ARCHIVE_FAILED) return `The archive script (${script}) failed, so the worktree is kept.${tail ? `\n${tail}` : ""}`;
-  return tail || "git worktree remove failed.";
+  return `${r.stderr ?? ""}\n${r.stdout ?? ""}`.trim().split("\n").slice(-3).join("\n") || "git worktree remove failed.";
 }
 
 async function git(cwd, args, on, timeout) {
@@ -280,22 +282,13 @@ export default class Worktree extends View {
     const lock = checkout?.find((field) => field === "locked" || field.startsWith("locked "));
     if (lock) return lock === "locked" ? "This worktree is locked." : `This worktree is locked: ${lock.slice(7)}`;
 
-    // Close the space first: the archive script stops every process in the checkout,
-    // and Herdr would start the space's killed shells again.
-    if (s?.id) {
-      const tabs = new Set(s.tabs.map((tab) => tab.id));
-      this.closingTerminals = new Set(panes().filter((p) => p.terminal && tabs.has(p.tab)).map((p) => p.terminal));
-      run("space.close", { id: s.id, confirmed: true });
-    }
-    // Closing the space queues the kills. Wait for its programs to stop writing.
-    const deadline = Date.now() + 10_000;
-    while (this.closingTerminals?.size && terminals().some((t) => t.state === "live" && this.closingTerminals.has(t.address))) {
-      if (Date.now() >= deadline) return "The space's terminals haven't stopped yet. Press Enter to check again.";
-      await cx.sleep(50);
-    }
+    const script = await archiveScript(this.repo.top, this.on);
     this.step = "stopping servers, freeing ports and DB, removing…";
     cx.notify();
-    const failed = await archiveAndRemove(this.repo.main, this.repo.top, this.dirty || mods.length > 0, this.on);
+    // Close the space first, or Herdr starts its killed shells again. No await between the
+    // close and the exec: a dialog closed there would leave the folder with no space.
+    if (s?.id) run("space.close", { id: s.id, confirmed: true });
+    const failed = await archiveAndRemove(this.repo.main, this.repo.top, script, this.dirty || mods.length > 0, this.on);
     this.step = "";
     if (failed) return failed;
     this.closeLeftovers(s?.machine ?? null);
